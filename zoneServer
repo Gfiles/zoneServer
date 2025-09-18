@@ -1,0 +1,78 @@
+#pip install opencv-python numpy pygame
+import cv2
+import time
+import subprocess
+
+# --- Configuration ---
+ROI_X, ROI_Y, ROI_WIDTH, ROI_HEIGHT = 200, 150, 200, 200  # Define ROI coordinates
+DETECTION_THRESHOLD = 500  # Minimum contour area to consider as motion
+RED_DURATION = 30  # Seconds to keep the box red after detection
+
+# --- Initialization ---
+cap = cv2.VideoCapture(0)  # Open the default camera
+
+# Background subtractor for motion detection
+fgbg = cv2.createBackgroundSubtractorMOG2(history=500, varThreshold=50, detectShadows=True)
+
+# Variables for dynamic color
+roi_color = (0, 255, 0)  # Green by default
+last_detection_time = 0
+
+while True:
+    ret, frame = cap.read()
+    if not ret:
+        print("Failed to grab frame")
+        break
+
+    # Ensure frame dimensions are sufficient for ROI
+    if frame.shape[0] < ROI_Y + ROI_HEIGHT or frame.shape[1] < ROI_X + ROI_WIDTH:
+        print("Frame dimensions too small for ROI. Adjusting or skipping.")
+        # Optionally, you could resize the frame or adjust ROI dynamically
+        continue
+
+    # Extract the Region of Interest (ROI)
+    roi = frame[ROI_Y:ROI_Y + ROI_HEIGHT, ROI_X:ROI_X + ROI_WIDTH]
+
+    # Apply background subtractor to the ROI
+    fgmask = fgbg.apply(roi)
+
+    # --- Motion Detection within ROI ---
+    # Apply some morphological operations to clean up the mask
+    fgmask = cv2.erode(fgmask, None, iterations=2)
+    fgmask = cv2.dilate(fgmask, None, iterations=2)
+
+    # Find contours in the foreground mask
+    contours, _ = cv2.findContours(fgmask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+    motion_detected = False
+    for contour in contours:
+        if cv2.contourArea(contour) > DETECTION_THRESHOLD:
+            motion_detected = True
+            break
+
+    # --- Update ROI Color ---
+    current_time = time.time()
+    if motion_detected:
+        last_detection_time = current_time
+        subprocess.Popen(["mpv", "teste.mp3"])
+
+    if current_time - last_detection_time < RED_DURATION:
+        roi_color = (0, 0, 255)  # Red
+    else:
+        roi_color = (0, 255, 0)  # Green
+
+    # --- Drawing ---
+    # Draw the bounding box around the ROI on the original frame
+    cv2.rectangle(frame, (ROI_X, ROI_Y), (ROI_X + ROI_WIDTH, ROI_Y + ROI_HEIGHT), roi_color, 2)
+
+    # Display the full frame with the ROI bounding box
+    cv2.imshow('Full Camera View', frame)
+
+    # Exit on 'ESC' key press
+    if cv2.waitKey(1) & 0xFF == 27:
+        break
+
+# --- Cleanup ---
+cap.release()
+cv2.destroyAllWindows()
+print("Application closed.")
